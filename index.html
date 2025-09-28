@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Himalayan Space Shooter</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(180deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #gameCanvas {
+            display: block;
+            background: linear-gradient(180deg, #0f0f23 0%, #1a1a2e 30%, #2d1b69 60%, #ee5a24 90%, #ffa502 100%);
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #ffd700;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: 2px solid rgba(255, 215, 0, 0.6);
+            backdrop-filter: blur(10px);
+            min-width: 160px;
+        }
+
+        #ui div {
+            margin-bottom: 5px;
+        }
+
+        #ui div:last-child {
+            margin-bottom: 0;
+        }
+
+        #mobileControls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: none;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 100;
+        }
+
+        .control-btn {
+            background: rgba(255, 215, 0, 0.3);
+            border: 2px solid #ffd700;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            font-size: 24px;
+            color: #ffd700;
+            cursor: pointer;
+            user-select: none;
+            touch-action: manipulation;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(5px);
+            transition: all 0.1s;
+        }
+
+        .control-btn:active {
+            background: rgba(255, 215, 0, 0.6);
+            transform: scale(0.95);
+        }
+
+        .movement-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .horizontal-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        #shootBtn {
+            background: rgba(255, 69, 0, 0.3);
+            border-color: #ff4500;
+            color: #ff4500;
+        }
+
+        #shootBtn:active {
+            background: rgba(255, 69, 0, 0.6);
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: #ffd700;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            border: 3px solid #ffd700;
+            display: none;
+            z-index: 200;
+        }
+
+        #gameOver h2 {
+            margin-bottom: 20px;
+            font-size: 28px;
+        }
+
+        #restartBtn {
+            background: #ffd700;
+            color: #1a1a2e;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+
+        #restartBtn:hover {
+            background: #ffed4a;
+        }
+
+        @media (max-width: 768px) {
+            #mobileControls {
+                display: flex;
+            }
+            
+            #ui {
+                font-size: 16px;
+            }
+        }
+
+        .stars {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle 2s infinite alternate;
+        }
+
+        @keyframes twinkle {
+            0% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui">
+            <div>Score: <span id="score">0</span></div>
+            <div>Lives: <span id="lives">3</span></div>
+            <div>Level: <span id="level">1</span></div>
+        </div>
+
+        <div id="mobileControls">
+            <div class="movement-controls">
+                <div id="upBtn" class="control-btn">↑</div>
+                <div class="horizontal-controls">
+                    <div id="leftBtn" class="control-btn">←</div>
+                    <div id="rightBtn" class="control-btn">→</div>
+                </div>
+                <div id="downBtn" class="control-btn">↓</div>
+            </div>
+            
+            <div id="shootBtn" class="control-btn">⚡</div>
+        </div>
+
+        <div id="gameOver">
+            <h2>Game Over!<br>(खेल समाप्त!)</h2>
+            <p>Final Score (अन्तिम स्कोर): <span id="finalScore">0</span></p>
+            <p>You defended the sacred Himalayas!<br>(तपाईंले पवित्र हिमालयको रक्षा गर्नुभयो!)</p>
+            <button id="restartBtn">Play Again<br>(फेरि खेल्नुहोस्)</button>
+        </div>
+    </div>
+
+    <script>
+        // Game setup
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Game state
+        let game = {
+            score: 0,
+            lives: 3,
+            level: 1,
+            gameOver: false,
+            paused: false
+        };
+
+        // Player object
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 100,
+            width: 40,
+            height: 40,
+            speed: 5,
+            color: '#ffd700'
+        };
+
+        // Game arrays
+        let bullets = [];
+        let enemies = [];
+        let particles = [];
+        let stars = [];
+        let mountains = [];
+        let dragons = [];
+
+        // Sound effects using Web Audio API
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function createTone(frequency, duration, type = 'sine', volume = 0.3) {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+            oscillator.type = type;
+            
+            gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+            gainNode.gain.linearRampToValueAtTime(volume, audioContext.currentTime + 0.01);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + duration);
+        }
+
+        function playShootSound() {
+            // Quick laser-like sound
+            createTone(800, 0.1, 'square', 0.2);
+            setTimeout(() => createTone(600, 0.05, 'square', 0.1), 50);
+        }
+
+        function playEnemyDestroySound() {
+            // Explosion-like sound
+            createTone(200, 0.3, 'sawtooth', 0.3);
+            setTimeout(() => createTone(150, 0.2, 'sawtooth', 0.2), 100);
+            setTimeout(() => createTone(100, 0.1, 'sawtooth', 0.1), 200);
+        }
+
+        function playPlayerHitSound() {
+            // Damage sound
+            createTone(300, 0.5, 'triangle', 0.4);
+            setTimeout(() => createTone(200, 0.3, 'triangle', 0.3), 200);
+        }
+
+        function playLevelUpSound() {
+            // Ascending triumphant sound
+            createTone(440, 0.2, 'sine', 0.3);
+            setTimeout(() => createTone(554, 0.2, 'sine', 0.3), 200);
+            setTimeout(() => createTone(659, 0.2, 'sine', 0.3), 400);
+            setTimeout(() => createTone(880, 0.3, 'sine', 0.3), 600);
+        }
+
+        function playGameOverSound() {
+            // Sad descending sound
+            createTone(440, 0.4, 'sine', 0.3);
+            setTimeout(() => createTone(370, 0.4, 'sine', 0.3), 300);
+            setTimeout(() => createTone(294, 0.4, 'sine', 0.3), 600);
+            setTimeout(() => createTone(220, 0.6, 'sine', 0.3), 900);
+        }
+
+        // Input handling
+        const keys = {};
+        let touchControls = {
+            left: false,
+            right: false,
+            up: false,
+            down: false,
+            shoot: false
+        };
+
+        // Initialize stars
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 100; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 2 + 1,
+                    speed: Math.random() * 2 + 1
+                });
+            }
+        }
+
+        // Initialize mountains
+        function initMountains() {
+            mountains = [];
+            for (let i = 0; i < 5; i++) {
+                mountains.push({
+                    x: (canvas.width / 4) * i,
+                    height: Math.random() * 200 + 100,
+                    width: canvas.width / 3
+                });
+            }
+        }
+
+        // Initialize dragons
+        function initDragons() {
+            dragons = [];
+            for (let i = 0; i < 3; i++) {
+                dragons.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * (canvas.height * 0.3) + 100,
+                    speed: Math.random() * 2 + 1,
+                    size: Math.random() * 30 + 40,
+                    wingPhase: Math.random() * Math.PI * 2,
+                    direction: Math.random() > 0.5 ? 1 : -1,
+                    opacity: Math.random() * 0.4 + 0.6
+                });
+            }
+        }
+
+        // Create enemy
+        function createEnemy() {
+            enemies.push({
+                x: Math.random() * (canvas.width - 50),
+                y: -50,
+                width: 35,
+                height: 35,
+                speed: Math.random() * 3 + 2 + (game.level * 0.5),
+                color: `hsl(${Math.random() * 60}, 70%, 50%)`,
+                health: 1
+            });
+        }
+
+        // Create bullet
+        function createBullet() {
+            bullets.push({
+                x: player.x + player.width / 2,
+                y: player.y,
+                width: 4,
+                height: 15,
+                speed: 8,
+                color: '#ff4500'
+            });
+            
+            // Play shoot sound
+            playShootSound();
+        }
+
+        // Create particle effect
+        function createParticles(x, y, color = '#ffd700') {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 30,
+                    color: color,
+                    size: Math.random() * 4 + 2
+                });
+            }
+        }
+
+        // Draw functions
+        function drawPlayer() {
+            // Draw player as a stylized temple/stupa shape
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            // Base
+            ctx.rect(player.x + 5, player.y + 25, 30, 15);
+            ctx.fill();
+            // Middle
+            ctx.beginPath();
+            ctx.rect(player.x + 10, player.y + 15, 20, 15);
+            ctx.fill();
+            // Top
+            ctx.beginPath();
+            ctx.rect(player.x + 15, player.y + 5, 10, 15);
+            ctx.fill();
+            // Spire
+            ctx.beginPath();
+            ctx.rect(player.x + 18, player.y, 4, 10);
+            ctx.fill();
+
+            // Prayer flag effect
+            ctx.strokeStyle = '#ff6b6b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y + 10);
+            ctx.lineTo(player.x - 10, player.y);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#4ecdc4';
+            ctx.beginPath();
+            ctx.moveTo(player.x + 40, player.y + 10);
+            ctx.lineTo(player.x + 50, player.y);
+            ctx.stroke();
+        }
+
+        function drawBullets() {
+            bullets.forEach(bullet => {
+                ctx.fillStyle = bullet.color;
+                ctx.shadowColor = bullet.color;
+                ctx.shadowBlur = 10;
+                ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+                ctx.shadowBlur = 0;
+            });
+        }
+
+        function drawEnemies() {
+            enemies.forEach(enemy => {
+                ctx.fillStyle = enemy.color;
+                ctx.shadowColor = enemy.color;
+                ctx.shadowBlur = 5;
+                
+                // Draw enemy as angry demon/rakshasa
+                ctx.beginPath();
+                ctx.arc(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.width/2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Eyes
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(enemy.x + 8, enemy.y + 8, 6, 6);
+                ctx.fillRect(enemy.x + 20, enemy.y + 8, 6, 6);
+                
+                ctx.shadowBlur = 0;
+            });
+        }
+
+        function drawParticles() {
+            particles.forEach(particle => {
+                ctx.globalAlpha = particle.life / 30;
+                ctx.fillStyle = particle.color;
+                ctx.beginPath();
+                ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+        }
+
+        function drawStars() {
+            stars.forEach(star => {
+                ctx.fillStyle = 'white';
+                ctx.globalAlpha = 0.8;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+        }
+
+        function drawMountains() {
+            mountains.forEach((mountain, index) => {
+                ctx.fillStyle = `rgba(${50 + index * 20}, ${30 + index * 15}, ${80 + index * 10}, 0.6)`;
+                ctx.beginPath();
+                ctx.moveTo(mountain.x, canvas.height);
+                ctx.lineTo(mountain.x + mountain.width / 2, canvas.height - mountain.height);
+                ctx.lineTo(mountain.x + mountain.width, canvas.height);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Snow caps
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.beginPath();
+                ctx.moveTo(mountain.x + mountain.width / 2 - 30, canvas.height - mountain.height + 40);
+                ctx.lineTo(mountain.x + mountain.width / 2, canvas.height - mountain.height);
+                ctx.lineTo(mountain.x + mountain.width / 2 + 30, canvas.height - mountain.height + 40);
+                ctx.closePath();
+                ctx.fill();
+            });
+        }
+
+        function drawDragons() {
+            dragons.forEach(dragon => {
+                ctx.save();
+                ctx.globalAlpha = dragon.opacity;
+                
+                const time = Date.now() * 0.005;
+                const wingFlap = Math.sin(time * 3 + dragon.wingPhase) * 0.3;
+                
+                // Dragon body (more visible)
+                ctx.fillStyle = '#CD853F';
+                ctx.strokeStyle = '#8B4513';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(dragon.x, dragon.y, dragon.size * 0.6, dragon.size * 0.2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                
+                // Dragon head (brighter)
+                ctx.fillStyle = '#DEB887';
+                ctx.strokeStyle = '#8B4513';
+                const headX = dragon.x + (dragon.direction * dragon.size * 0.7);
+                ctx.beginPath();
+                ctx.ellipse(headX, dragon.y - dragon.size * 0.1, dragon.size * 0.3, dragon.size * 0.25, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                
+                // Dragon eyes
+                ctx.fillStyle = '#FF4500';
+                const eyeSize = dragon.size * 0.08;
+                ctx.beginPath();
+                ctx.arc(headX + (dragon.direction * eyeSize), dragon.y - dragon.size * 0.15, eyeSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Wings (more opaque and colorful)
+                ctx.fillStyle = `rgba(205, 133, 63, ${0.8 + wingFlap * 0.1})`;
+                ctx.strokeStyle = '#8B4513';
+                ctx.lineWidth = 1;
+                
+                // Left wing
+                ctx.beginPath();
+                ctx.ellipse(
+                    dragon.x - dragon.size * 0.3, 
+                    dragon.y - dragon.size * 0.2 + wingFlap * 20, 
+                    dragon.size * 0.8, 
+                    dragon.size * 0.4, 
+                    -0.3 + wingFlap * 0.5, 
+                    0, 
+                    Math.PI * 2
+                );
+                ctx.fill();
+                ctx.stroke();
+                
+                // Right wing
+                ctx.beginPath();
+                ctx.ellipse(
+                    dragon.x + dragon.size * 0.3, 
+                    dragon.y - dragon.size * 0.2 + wingFlap * 20, 
+                    dragon.size * 0.8, 
+                    dragon.size * 0.4, 
+                    0.3 - wingFlap * 0.5, 
+                    0, 
+                    Math.PI * 2
+                );
+                ctx.fill();
+                ctx.stroke();
+                
+                // Dragon tail (thicker and more visible)
+                ctx.strokeStyle = '#CD853F';
+                ctx.lineWidth = dragon.size * 0.15;
+                ctx.beginPath();
+                const tailX = dragon.x - (dragon.direction * dragon.size * 0.8);
+                const tailY = dragon.y + Math.sin(time * 2 + dragon.wingPhase) * 10;
+                ctx.moveTo(dragon.x - (dragon.direction * dragon.size * 0.4), dragon.y);
+                ctx.quadraticCurveTo(
+                    tailX + dragon.size * 0.2, 
+                    tailY - dragon.size * 0.3, 
+                    tailX, 
+                    tailY
+                );
+                ctx.stroke();
+                
+                // Tail tip
+                ctx.fillStyle = '#DEB887';
+                ctx.beginPath();
+                ctx.arc(tailX, tailY, dragon.size * 0.1, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+            });
+        }
+
+        // Update functions
+        function updatePlayer() {
+            if (keys['ArrowLeft'] || keys['a'] || keys['A'] || touchControls.left) {
+                player.x = Math.max(0, player.x - player.speed);
+            }
+            if (keys['ArrowRight'] || keys['d'] || keys['D'] || touchControls.right) {
+                player.x = Math.min(canvas.width - player.width, player.x + player.speed);
+            }
+            if (keys['ArrowUp'] || keys['w'] || keys['W'] || touchControls.up) {
+                player.y = Math.max(0, player.y - player.speed);
+            }
+            if (keys['ArrowDown'] || keys['s'] || keys['S'] || touchControls.down) {
+                player.y = Math.min(canvas.height - player.height, player.y + player.speed);
+            }
+        }
+
+        function updateBullets() {
+            bullets = bullets.filter(bullet => {
+                bullet.y -= bullet.speed;
+                return bullet.y > -bullet.height;
+            });
+        }
+
+        function updateEnemies() {
+            enemies = enemies.filter(enemy => {
+                enemy.y += enemy.speed;
+                
+                // Remove enemies that go off screen
+                if (enemy.y > canvas.height) {
+                    game.lives--;
+                    updateUI();
+                    return false;
+                }
+                return true;
+            });
+        }
+
+        function updateParticles() {
+            particles = particles.filter(particle => {
+                particle.x += particle.vx;
+                particle.y += particle.vy;
+                particle.life--;
+                particle.size *= 0.98;
+                return particle.life > 0;
+            });
+        }
+
+        function updateStars() {
+            stars.forEach(star => {
+                star.y += star.speed;
+                if (star.y > canvas.height) {
+                    star.y = -10;
+                    star.x = Math.random() * canvas.width;
+                }
+            });
+        }
+
+        function updateDragons() {
+            dragons.forEach(dragon => {
+                dragon.x += dragon.speed * dragon.direction;
+                
+                // Wrap around screen
+                if (dragon.direction > 0 && dragon.x > canvas.width + dragon.size) {
+                    dragon.x = -dragon.size;
+                }
+                if (dragon.direction < 0 && dragon.x < -dragon.size) {
+                    dragon.x = canvas.width + dragon.size;
+                }
+                
+                // Slight vertical movement
+                dragon.y += Math.sin(Date.now() * 0.001 + dragon.wingPhase) * 0.5;
+            });
+        }
+
+        // Collision detection
+        function checkCollisions() {
+            // Bullet-enemy collisions
+            bullets.forEach((bullet, bulletIndex) => {
+                enemies.forEach((enemy, enemyIndex) => {
+                    if (bullet.x < enemy.x + enemy.width &&
+                        bullet.x + bullet.width > enemy.x &&
+                        bullet.y < enemy.y + enemy.height &&
+                        bullet.y + bullet.height > enemy.y) {
+                        
+                        // Remove bullet and enemy
+                        bullets.splice(bulletIndex, 1);
+                        enemies.splice(enemyIndex, 1);
+                        
+                        // Add score and particles
+                        game.score += 100;
+                        createParticles(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.color);
+                        
+                        // Play enemy destroy sound
+                        playEnemyDestroySound();
+                        
+                        updateUI();
+                    }
+                });
+            });
+
+            // Player-enemy collisions
+            enemies.forEach((enemy, enemyIndex) => {
+                if (player.x < enemy.x + enemy.width &&
+                    player.x + player.width > enemy.x &&
+                    player.y < enemy.y + enemy.height &&
+                    player.y + player.height > enemy.y) {
+                    
+                    // Remove enemy and reduce lives
+                    enemies.splice(enemyIndex, 1);
+                    game.lives--;
+                    createParticles(player.x + player.width/2, player.y + player.height/2, '#ff0000');
+                    
+                    // Play player hit sound
+                    playPlayerHitSound();
+                    
+                    updateUI();
+                }
+            });
+        }
+
+        // Game mechanics
+        function spawnEnemies() {
+            if (Math.random() < 0.02 + (game.level * 0.005)) {
+                createEnemy();
+            }
+        }
+
+        function updateLevel() {
+            const newLevel = Math.floor(game.score / 1000) + 1;
+            if (newLevel > game.level) {
+                game.level = newLevel;
+                playLevelUpSound();
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = game.score;
+            document.getElementById('lives').textContent = game.lives;
+            document.getElementById('level').textContent = game.level;
+            
+            if (game.lives <= 0) {
+                endGame();
+            }
+        }
+
+        function endGame() {
+            game.gameOver = true;
+            document.getElementById('finalScore').textContent = game.score;
+            document.getElementById('gameOver').style.display = 'block';
+            
+            // Play game over sound
+            playGameOverSound();
+        }
+
+        function resetGame() {
+            game = {
+                score: 0,
+                lives: 3,
+                level: 1,
+                gameOver: false,
+                paused: false
+            };
+            
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 100;
+            
+            bullets = [];
+            enemies = [];
+            particles = [];
+            
+            updateUI();
+            document.getElementById('gameOver').style.display = 'none';
+        }
+
+        // Main game loop
+        function gameLoop() {
+            if (!game.gameOver && !game.paused) {
+                // Clear canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Update game objects
+                updateStars();
+                updateDragons();
+                updatePlayer();
+                updateBullets();
+                updateEnemies();
+                updateParticles();
+                spawnEnemies();
+                updateLevel();
+                checkCollisions();
+                
+                // Draw everything
+                drawStars();
+                drawMountains();
+                drawDragons();
+                drawPlayer();
+                drawBullets();
+                drawEnemies();
+                drawParticles();
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event listeners
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                // Resume audio context if needed (required by some browsers)
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+                createBullet();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        // Mobile controls
+        function setupMobileControls() {
+            const controls = {
+                'leftBtn': () => touchControls.left = true,
+                'rightBtn': () => touchControls.right = true,
+                'upBtn': () => touchControls.up = true,
+                'downBtn': () => touchControls.down = true,
+                'shootBtn': () => {
+                    // Resume audio context if needed
+                    if (audioContext.state === 'suspended') {
+                        audioContext.resume();
+                    }
+                    createBullet();
+                }
+            };
+
+            Object.keys(controls).forEach(id => {
+                const btn = document.getElementById(id);
+                
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    controls[id]();
+                });
+                
+                btn.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    controls[id]();
+                });
+
+                if (id !== 'shootBtn') {
+                    btn.addEventListener('touchend', () => {
+                        touchControls[id.replace('Btn', '')] = false;
+                    });
+                    
+                    btn.addEventListener('mouseup', () => {
+                        touchControls[id.replace('Btn', '')] = false;
+                    });
+                }
+            });
+        }
+
+        // Restart button
+        document.getElementById('restartBtn').addEventListener('click', resetGame);
+
+        // Window resize handler
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initStars();
+            initMountains();
+            initDragons();
+        });
+
+        // Initialize game
+        initStars();
+        initMountains();
+        initDragons();
+        setupMobileControls();
+        updateUI();
+        gameLoop();
+    </script>
+</body>
+</html>
